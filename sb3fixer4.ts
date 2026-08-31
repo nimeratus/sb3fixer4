@@ -1233,7 +1233,8 @@ class BlockSpagetti {
     }
   }
 }
-
+const PROCEDURES_DEFINITION = "procedures_definition";
+const PROCEDURES_PROTOTYPE = "procedures_prototype";
 function deleteProblematicBlocks(spagetti:BlockSpagetti, sprite:Sprite, options:DeletedBlockOptions) {
   const commentedBlockIds = new Set();
   for(const comment of Object.values(sprite.comments||{})) {
@@ -1258,10 +1259,10 @@ function deleteProblematicBlocks(spagetti:BlockSpagetti, sprite:Sprite, options:
     }
     else {
       // Scratch treats procedures_definition differently, so it doesn't appear in the extracted hat block list but for our purposes it should count as a hat block
-      if(options.deleteDisconnectedBlocks && block.opcode && typeof OpcodeType==="object" && OpcodeType[block.opcode]<options.deleteDisconnectedBlocks && block.opcode !== "procedures_definition" && !(isID(id) && commentedBlockIds.has(id)) && typeof block.comment!=="string") return false;
+      if(options.deleteDisconnectedBlocks && block.opcode && typeof OpcodeType==="object" && OpcodeType[block.opcode]<options.deleteDisconnectedBlocks && block.opcode !== PROCEDURES_DEFINITION && !(isID(id) && commentedBlockIds.has(id)) && typeof block.comment!=="string") return false;
       // procedures_definition can also run if not marked as topLevel, so it doesn't count as a ghost block
-      if(options.deleteGhostBlocks && !block.topLevel && (block.opcode !== "procedures_definition" || options.deleteInvisibleBlocks)) return false;
-      if(block.shadow && (options.deleteInvisibleBlocks || options.deleteGhostBlocks && block.opcode && typeof OpcodeType==="object" && OpcodeType[block.opcode]<2 && block.opcode !== "procedures_defintion")) return false;
+      if(options.deleteGhostBlocks && !block.topLevel && (block.opcode !== PROCEDURES_DEFINITION || options.deleteInvisibleBlocks)) return false;
+      if(block.shadow && (options.deleteInvisibleBlocks || options.deleteGhostBlocks && block.opcode && typeof OpcodeType==="object" && OpcodeType[block.opcode]<2 && block.opcode !== PROCEDURES_DEFINITION)) return false;
     }
     return true;
   }
@@ -1349,12 +1350,12 @@ function doBlockFixes(spagetti: BlockSpagetti, sprite:Sprite, forbiddenIDs:Itera
     const firstDefinition = new Map<string, Mutation>();
     for(const {block, ptr, id} of spagetti.blocks()) {
       if(!isJSONObject(block)) continue;
-      if(block.opcode === "procedures_prototype" && block.mutation?.proccode) {
+      if(block.opcode === PROCEDURES_PROTOTYPE && block.mutation?.proccode) {
         const proccode = block.mutation.proccode;
         if(firstPrototype.has(proccode)) continue;
         firstPrototype.set(proccode, block.mutation);
       }
-      if(block.opcode === "procedures_definition") {
+      if(block.opcode === PROCEDURES_DEFINITION) {
         const custom_block = getInputBlock(block,"custom_block");
         if(!Array.isArray(custom_block) && custom_block?.mutation?.proccode) {
           const proccode = custom_block.mutation.proccode;
@@ -1382,7 +1383,7 @@ function doBlockFixes(spagetti: BlockSpagetti, sprite:Sprite, forbiddenIDs:Itera
           const proto = firstPrototype.get(block.mutation.proccode);
           const def = firstDefinition.get(block.mutation.proccode);
           if(!proto) continue;
-          if(block.opcode === "procedures_prototype") {
+          if(block.opcode === PROCEDURES_PROTOTYPE) {
             if(block.mutation.argumentdefaults !== proto.argumentdefaults) {
               block.mutation.argumentdefaults = proto.argumentdefaults;
               changed=true;
@@ -1484,7 +1485,7 @@ function doBlockFixes(spagetti: BlockSpagetti, sprite:Sprite, forbiddenIDs:Itera
         if(!block.opcode || typeof OpcodeType==="object" && !(block.opcode in OpcodeType)) continue;
         const validProperties = new Set<keyof Mutation>(["tagName", "children"]); // Scratch doesn't let deleting these, even though they store no useful information :(
         switch(block.opcode) {
-          case "procedures_prototype":
+          case PROCEDURES_PROTOTYPE:
             validProperties.add("argumentnames");
             validProperties.add("argumentdefaults");
             validProperties.add("warp");
