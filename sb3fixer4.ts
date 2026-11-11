@@ -945,7 +945,8 @@ function isMarkedTopLevel(block:Block) {
   return false;
 }
 
-type BlockInfo = {block:Block, ptr:Pointer<Block>, id:string|null}
+type BlockInfo = {block:Block, ptr:Pointer<Block>, id:BlockId|null};
+type BlockFwdRef = {refPos:Pointer<Block>,refJson:Block,block:Block}|{refPos:Pointer<BlockId>,refJson:BlockId,block:Block|undefined};
 /** helper for modifying sprite.blocks */
 class BlockSpagetti {
   json:Record<BlockId, Block>;
@@ -1022,7 +1023,7 @@ class BlockSpagetti {
   /**
    * returns the forwards connections of the block - the blocks that it references, except in the "parent" field, because that is a backwards reference
    */
-  *getFwdRefs(block:Block):Generator<{pos:Pointer<Block>,id:Block,block:Block}|{pos:Pointer<BlockId>,id:BlockId,block:Block|undefined}, void> {
+  *getFwdRefs(block:Block):Generator<BlockFwdRef, void> {
     if(!isJSONObject(block)) return;
     const next = this.toFwdRef(new DataPos<"next",any>(block, "next"));
     if(next) yield next;
@@ -1037,13 +1038,13 @@ class BlockSpagetti {
     }
   }
   
-  toFwdRef(pos:Pointer<any>):{pos:Pointer<Block>,id:Block,block:Block}|{pos:Pointer<BlockId>,id:BlockId,block:Block|undefined}|undefined {
-    const id = pos.read();
-    if(isID(id)) {
-      return {block:this.json[id], id, pos: (pos as Pointer<BlockId>)};
+  toFwdRef(pos:Pointer<any>):BlockFwdRef|undefined {
+    const idOrBlock = pos.read();
+    if(isID(idOrBlock)) {
+      return {block:this.json[idOrBlock], refJson:idOrBlock, refPos: (pos as Pointer<BlockId>)};
     }
-    else if(isObjectOrArray(id)) {
-      return {block:id, id, pos: (pos as Pointer<Block>)}
+    else if(isObjectOrArray(idOrBlock)) {
+      return {block:idOrBlock, refJson:idOrBlock, refPos: (pos as Pointer<Block>)}
     }
   }
 
@@ -1108,10 +1109,10 @@ class BlockSpagetti {
    * scans the block for connections
    * @param checkForDeletion the value `this.forgetConnections()` returned before making changes to the block's JSON
    */
-  readdInFwdConnections(block:Block, checkForDeletion:Exclude<ReturnType<typeof this.toFwdRef>,undefined>[]) {
+  readdInFwdConnections(block:Block, checkForDeletion:BlockFwdRef[]) {
     for(const fwd of this.getFwdRefs(block)) {
       if(fwd.block) {
-        this.addRef(block, fwd.block, fwd.pos);
+        this.addRef(block, fwd.block, fwd.refPos);
       }
     }
     this.deleteUnreferenced(checkForDeletion);
@@ -1166,7 +1167,7 @@ class BlockSpagetti {
       referencers!.delete(referencer);
       for(const pos of positions) {
         if(next) {
-          pos.write(next.id);
+          pos.write(next.refJson);
           this.addRef(referencer, next.block!, pos);
         }
         else {
@@ -1189,13 +1190,13 @@ class BlockSpagetti {
    * @param oldConnections the connections to the blocks that might have became unreferenced
    * @private
    **/
-  deleteUnreferenced(oldConnections: Iterable<Exclude<ReturnType<typeof this.toFwdRef>,undefined>>) {
+  deleteUnreferenced(oldConnections: Iterable<BlockFwdRef>) {
     const stack = [oldConnections];
     let currentList;
     while(currentList = stack.pop()) {
       for(const fwd of currentList) {
         if(fwd.block && !this.hasReferencers(fwd.block) && !isMarkedTopLevel(fwd.block)) {
-          const ptr:Pointer<Block> = isID(fwd.id) ? new DataPos<string,Block>(this.json, fwd.id) : (fwd.pos as Pointer<Block>);
+          const ptr:Pointer<Block> = isID(fwd.refJson) ? new DataPos<string,Block>(this.json, fwd.refJson) : (fwd.refPos as Pointer<Block>);
           this.deleteBlock(ptr, false);
           stack.push(this.getFwdRefs(fwd.block));
         }
