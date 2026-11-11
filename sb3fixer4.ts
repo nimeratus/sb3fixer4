@@ -6,7 +6,8 @@ burlid = document.getElementById("burlid") as HTMLInputElement,
 bfile = document.getElementById("bfile") as HTMLInputElement,
 ologs = document.getElementById("ologs") as HTMLElement,
 ouser = document.getElementById("ouser") as HTMLElement,
-warnings = document.getElementById("warnings") as HTMLElement;
+warnings = document.getElementById("warnings") as HTMLElement,
+hidedetails = document.getElementById("hidedetails") as HTMLInputElement;
 
 type Thing = {[key:string]:unknown}|unknown[];
 type ThingS = Thing&{[key:symbol]:unknown};
@@ -60,8 +61,10 @@ var project, p, zip:Zip;
 function disableInputs(x:boolean) {
   iurlid.disabled = ifile.disabled = burlid.disabled = bfile.disabled = x;
 }
+var disableLogs = false;
 type LogGroupMap = Map<string,{group:HTMLElement,item?:HTMLElement,title:HTMLElement}>;
 function _log(str:string, parent:HTMLElement, logGroups:LogGroupMap, group?:string) {
+  if(disableLogs) return;
   var div = document.createElement("div");
   div.innerText = str;
   if(group) {
@@ -219,9 +222,11 @@ async function fixProjectFile(file:Blob, name:string) {
   p = structuredClone(project);
   log("----\n");
 
+  if(hidedetails.checked) disableLogs = true;
   await new Promise(resolve=>setTimeout(resolve, 0));
   fixProject(project, options);
   await new Promise(resolve=>setTimeout(resolve, 0));
+  disableLogs = false;
 
   const fixed = JSON.stringify(project)
   const old=JSON.stringify(p);

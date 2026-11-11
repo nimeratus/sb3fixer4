@@ -1,5 +1,5 @@
 "use strict";
-var iurlid = document.getElementById("iurlid"), ifile = document.getElementById("ifile"), burlid = document.getElementById("burlid"), bfile = document.getElementById("bfile"), ologs = document.getElementById("ologs"), ouser = document.getElementById("ouser"), warnings = document.getElementById("warnings");
+var iurlid = document.getElementById("iurlid"), ifile = document.getElementById("ifile"), burlid = document.getElementById("burlid"), bfile = document.getElementById("bfile"), ologs = document.getElementById("ologs"), ouser = document.getElementById("ouser"), warnings = document.getElementById("warnings"), hidedetails = document.getElementById("hidedetails");
 var options = {
     deleteSuspiciousOpcodes: true,
     deleteUnknownOpcodes: false, // can break projects made using mods or future versions AND can break hacked blocks
@@ -39,7 +39,10 @@ var project, p, zip;
 function disableInputs(x) {
     iurlid.disabled = ifile.disabled = burlid.disabled = bfile.disabled = x;
 }
+var disableLogs = false;
 function _log(str, parent, logGroups, group) {
+    if (disableLogs)
+        return;
     var div = document.createElement("div");
     div.innerText = str;
     if (group) {
@@ -199,9 +202,12 @@ async function fixProjectFile(file, name) {
     project = JSON.parse(jsonText);
     p = structuredClone(project);
     log("----\n");
+    if (hidedetails.checked)
+        disableLogs = true;
     await new Promise(resolve => setTimeout(resolve, 0));
     fixProject(project, options);
     await new Promise(resolve => setTimeout(resolve, 0));
+    disableLogs = false;
     const fixed = JSON.stringify(project);
     const old = JSON.stringify(p);
     const didChanges = (fixed != old);
