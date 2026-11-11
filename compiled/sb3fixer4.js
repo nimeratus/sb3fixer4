@@ -6,7 +6,7 @@ var options = {
     deleteInvisibleBlocks: false, // can break hacked blocks
     deleteGhostBlocks: true, // deletes those invisible blocks that I think can't run
     /** 0=don't, 1=floating reporters, 2=anything not connected to hat blocks. It won't delete the blocks if there are comments attached to them */
-    deleteDisconnectedBlocks: 1,
+    deleteDisconnectedBlocks: 0,
     unTopLevelifyReferencedBlocks: true, // recommended when also using splitDoublyReferencedBlocks
     splitDoublyReferencedBlocks: true, // can freeze if the project has excessive double referencing, but prevents some bugs in the editor
     repairParentReferences: true, // fixes some glitches related to glowing blocks, including some that can freeze the project's display
@@ -14,8 +14,10 @@ var options = {
     replaceBlockIds: false,
     copyCustomInputIdsFromDefinition: true,
     deleteDuplicateDefinitions: true,
-    replaceCustomInputIds: true,
-    removeRedundantMutations: true,
+    replaceCustomInputIds: false,
+    removeRedundantMutations: false,
+    maintainRedundantMutations: true, // works only if copyCustomInputIdsFromDefinition is enabled. Extends its behavior to copying/creating redundant mutations.
+    fixConstantMutationParts: true, // makes sure each mutation has tagName:"mutation" and children:[]
     //deleteExcessCustomBlockInputDefaults: true, // can break certain hacked blocks
     deleteInvalidCustomBlockInputs: true, // fixes the bug that makes custom block inputs look like they're empty, and some bugs with editing custom blocks. Can change project behavior if not paired with copyCustomInputIdsFromDefinition
     cutInvalidReferences: true, // can prevent certain freezes. Scratch is also doing a version of this
@@ -26,7 +28,7 @@ var options = {
     deleteCollidingUnusedVariables: true,
     mergeCollidingVariables: false, // can change project behavior
     deleteUnusedMonitors: true, // can break hacked monitors
-    deleteAllUnusedVariables: false, // might deletes variables that are referenced only in sensing blocks
+    deleteAllUnusedVariables: false,
     replaceVariableIds: false, // can break hacked monitors
     removeVariableNames: false, // seems like Scratch undoes it automatically now (it was good for compression but could cause problems if when accidentally deleting a variable and when backpacking)
     idPrefix: Date.now().toString(36) + "S", // added before each generated ID to prevent cross-project ID collisions
@@ -64,6 +66,12 @@ function _log(str, parent, logGroups, group) {
         }
     }
     parent.appendChild(div);
+}
+function clearLogs() {
+    logGroups.clear();
+    warnGroups.clear();
+    ologs.innerHTML = "";
+    warnings.innerHTML = "";
 }
 var logGroups = new Map();
 function log(str, group) {
@@ -142,7 +150,7 @@ const idmatcher = /(?<=\/\/[^]*\/)\d+|^\d+$/;
 async function fixOnlineProject() {
     disableInputs(true);
     ouser.innerText = "...";
-    ologs.innerText = warnings.innerText = "";
+    clearLogs();
     try {
         const projidmatch = idmatcher.exec(iurlid.value);
         if (!projidmatch || !projidmatch[0])
@@ -162,7 +170,7 @@ async function fixOnlineProject() {
 async function fixOfflineProject() {
     disableInputs(true);
     ouser.innerText = "...";
-    ologs.innerText = warnings.innerText = "";
+    clearLogs();
     try {
         const file = ifile.files[0];
         if (!file)
@@ -749,6 +757,13 @@ function fixProject(project, options) {
             }
         }
         // mark the variables of sensing blocks, so the renamings can affect them
+        const allTargetIndexes = (() => {
+            let idxs = [];
+            for (let i = 0; i < targets.length; i++) {
+                idxs.push(i);
+            }
+            return idxs;
+        })();
         for (const sprite of targets) {
             if (!isJSONObject(sprite.blocks))
                 continue;
@@ -760,23 +775,27 @@ function fixProject(project, options) {
                 if (!Array.isArray(block.fields.PROPERTY) || !Array.isArray(block.inputs.OBJECT))
                     continue;
                 const inp = block.inputs.OBJECT;
-                let spriteBlock = inp[2] && sprite.blocks[String(inp[2])];
+                let spriteBlock = inp[1] !== null ? sprite.blocks[String(inp[1])] : sprite.blocks[String(inp[2])];
+                let spriteIdxes;
                 if (!isJSONObject(spriteBlock) || spriteBlock.opcode !== "sensing_of_object_menu") {
-                    spriteBlock = inp[1] && sprite.blocks[String(inp[1])];
+                    spriteIdxes = allTargetIndexes;
                 }
-                if (!isJSONObject(spriteBlock) || spriteBlock.opcode !== "sensing_of_object_menu")
-                    continue;
-                if (!isJSONObject(spriteBlock.fields))
-                    continue;
-                if (!Array.isArray(spriteBlock.fields.OBJECT))
-                    continue;
-                const spriteName = spriteBlock.fields.OBJECT[0];
+                else {
+                    if (!isJSONObject(spriteBlock.fields))
+                        continue;
+                    if (!Array.isArray(spriteBlock.fields.OBJECT))
+                        continue;
+                    const spriteName = spriteBlock.fields.OBJECT[0];
+                    const spriteIdx = spriteName == "_stage_" ? 0 : spriteNameMap.get(spriteName);
+                    if (typeof spriteIdx !== "number")
+                        continue;
+                    spriteIdxes = [spriteIdx];
+                }
                 const varName = block.fields.PROPERTY[0];
-                const spriteIdx = spriteName == "_stage_" ? 0 : spriteNameMap.get(spriteName);
-                if (typeof spriteIdx !== "number")
-                    continue;
-                const v = varLists[spriteIdx].findLocalByName({ name: varName, list: "variables" });
-                markVarUse(v, block.fields.PROPERTY);
+                for (const spriteIdx of spriteIdxes) {
+                    const v = varLists[spriteIdx].findLocalByName({ name: varName, list: "variables" });
+                    markVarUse(v, block.fields.PROPERTY);
+                }
             }
         }
         // monitors
@@ -1209,7 +1228,6 @@ function deleteProblematicBlocks(spagetti, sprite, options) {
         if (isID(comment.blockId))
             commentedBlockIds.add(comment.blockId);
     }
-    let deleteCount = 0;
     const deleteGhostBlocks = options.deleteGhostBlocks || options.deleteInvisibleBlocks;
     const sus = /undefined|(?<!^procedures_)definition/;
     function isBlockValid({ block }) {
@@ -1246,14 +1264,23 @@ function deleteProblematicBlocks(spagetti, sprite, options) {
         return true;
     }
     if (options.deleteDisconnectedBlocks || deleteGhostBlocks || options.deleteSuspiciousOpcodes || options.deleteUnknownOpcodes) {
-        deleteCount += spagetti.deleteBlocksWithoutSatisfyingAncestor(isBlockUsed);
+        let deleteCount = spagetti.deleteBlocksWithoutSatisfyingAncestor(isBlockUsed);
+        if (deleteCount > 0) {
+            let reasons = [];
+            if (options.deleteDisconnectedBlocks || options.deleteGhostBlocks)
+                reasons.push("unused");
+            if (options.deleteInvisibleBlocks || options.deleteGhostBlocks)
+                reasons.push("invisible");
+            log(`${sprite.name}: deleted ${deleteCount} blocks that were ${reasons.join(" or ")}`);
+        }
     }
     if (options.deleteSuspiciousOpcodes || options.deleteUnknownOpcodes) {
         // delete invalid opcodes found inside a block stack
-        deleteCount += spagetti.deleteBlocksThatDontSatisfy(isBlockValid);
+        let deleteCount = spagetti.deleteBlocksThatDontSatisfy(isBlockValid);
+        if (deleteCount > 0) {
+            log(`${sprite.name}: deleted ${deleteCount} blocks because of invalid opcodes`);
+        }
     }
-    if (deleteCount > 0)
-        log(`${sprite.name}: deleted ${deleteCount} blocks that were unused or invalid`);
 }
 function unTopLevelifyReferencedBlocks(spagetti) {
     let count = 0;
@@ -1391,6 +1418,12 @@ function doBlockFixes(spagetti, sprite, forbiddenIDs, PREFIX, options) {
                             changed = true;
                         }
                     }
+                    else if (options.maintainRedundantMutations) {
+                        if (def && block.mutation.warp !== def.warp) {
+                            block.mutation.warp = def.warp;
+                            changed = true;
+                        }
+                    }
                     if (block.mutation.argumentids !== proto.argumentids) {
                         block.mutation.argumentids = proto.argumentids;
                         changed = true;
@@ -1400,7 +1433,7 @@ function doBlockFixes(spagetti, sprite, forbiddenIDs, PREFIX, options) {
                     count += 1;
             }
             if (count > 0)
-                log(`${sprite.name}: changed ${count} custom blocks`);
+                log(`${sprite.name}: changed ${count} custom blocks' data to match definition`);
         }
     }
     // should run after copyCustomInputIdsFromDefinition
@@ -1472,6 +1505,23 @@ function doBlockFixes(spagetti, sprite, forbiddenIDs, PREFIX, options) {
                 }
             }
         }
+    }
+    if (options.fixConstantMutationParts) {
+        let count = 0;
+        for (const { block } of spagetti.blocks()) {
+            if (!isJSONObject(block) || !isJSONObject(block.mutation))
+                continue;
+            if (block.mutation.tagName !== "mutation") {
+                count++;
+                block.mutation.tagName = "mutation";
+            }
+            if (!Array.isArray(block.mutation.children) || block.mutation.children.length !== 0) {
+                count++;
+                block.mutation.children = [];
+            }
+        }
+        if (count > 0)
+            log(`${sprite.name}: fixed ${count} useless but required mutation parts`);
     }
     if (options.removeRedundantMutations) {
         let count = 0;

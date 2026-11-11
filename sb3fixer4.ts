@@ -89,6 +89,12 @@ function _log(str:string, parent:HTMLElement, logGroups:LogGroupMap, group?:stri
   }
   parent.appendChild(div);
 }
+function clearLogs() {
+  logGroups.clear();
+  warnGroups.clear();
+  ologs.innerHTML="";
+  warnings.innerHTML="";
+}
 var logGroups:LogGroupMap = new Map();
 function log(str:string, group?:string) {
   _log(str, ologs, logGroups, group);
@@ -167,7 +173,7 @@ const idmatcher = /(?<=\/\/[^]*\/)\d+|^\d+$/;
 async function fixOnlineProject() {
   disableInputs(true);
   ouser.innerText = "...";
-  ologs.innerText = warnings.innerText = "";
+  clearLogs();
   try {
     const projidmatch = idmatcher.exec(iurlid.value);
     if (!projidmatch || !projidmatch[0]) throw new Error("can't extract the project ID from the URL");
@@ -185,7 +191,7 @@ async function fixOnlineProject() {
 async function fixOfflineProject() {
   disableInputs(true);
   ouser.innerText = "...";
-  ologs.innerText = warnings.innerText = "";
+  clearLogs();
   try {
     const file = ifile.files[0];
     if (!file) throw new Error("no file selected");
@@ -1259,7 +1265,6 @@ function deleteProblematicBlocks(spagetti:BlockSpagetti, sprite:Sprite, options:
   for(const comment of Object.values(sprite.comments||{})) {
     if(isID(comment.blockId)) commentedBlockIds.add(comment.blockId);
   }
-  let deleteCount=0;
   const deleteGhostBlocks = options.deleteGhostBlocks || options.deleteInvisibleBlocks;
   const sus = /undefined|(?<!^procedures_)definition/;
   function isBlockValid({block}:BlockInfo):boolean {
@@ -1286,13 +1291,21 @@ function deleteProblematicBlocks(spagetti:BlockSpagetti, sprite:Sprite, options:
     return true;
   }
   if(options.deleteDisconnectedBlocks || deleteGhostBlocks || options.deleteSuspiciousOpcodes || options.deleteUnknownOpcodes) {
-    deleteCount += spagetti.deleteBlocksWithoutSatisfyingAncestor(isBlockUsed);
+    let deleteCount = spagetti.deleteBlocksWithoutSatisfyingAncestor(isBlockUsed);
+    if(deleteCount>0) {
+      let reasons:string[] = [];
+      if(options.deleteDisconnectedBlocks || options.deleteGhostBlocks) reasons.push("unused");
+      if(options.deleteInvisibleBlocks || options.deleteGhostBlocks) reasons.push("invisible");
+      log(`${sprite.name}: deleted ${deleteCount} blocks that were ${reasons.join(" or ")}`);
+    }
   }
   if(options.deleteSuspiciousOpcodes || options.deleteUnknownOpcodes) {
     // delete invalid opcodes found inside a block stack
-    deleteCount += spagetti.deleteBlocksThatDontSatisfy(isBlockValid);
+    let deleteCount = spagetti.deleteBlocksThatDontSatisfy(isBlockValid);
+    if(deleteCount>0) {
+      log(`${sprite.name}: deleted ${deleteCount} blocks because of invalid opcodes`);
+    }
   }
-  if(deleteCount>0) log(`${sprite.name}: deleted ${deleteCount} blocks that were unused or invalid`);
 }
 
 function unTopLevelifyReferencedBlocks(spagetti:BlockSpagetti) {
@@ -1429,7 +1442,7 @@ function doBlockFixes(spagetti: BlockSpagetti, sprite:Sprite, forbiddenIDs:Itera
         }
         if(changed) count+=1;
       }
-      if(count>0) log(`${sprite.name}: changed ${count} custom blocks`);
+      if(count>0) log(`${sprite.name}: changed ${count} custom blocks' data to match definition`);
     }
   }
 
