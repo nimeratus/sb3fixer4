@@ -46,7 +46,7 @@ var options:ProjectFixOptions = {
   deleteCollidingUnusedVariables: true,
   mergeCollidingVariables: false, // can change project behavior
   deleteUnusedMonitors: true, // can break hacked monitors
-  deleteAllUnusedVariables: false, // might deletes variables that are referenced only in sensing blocks
+  deleteAllUnusedVariables: false,
   replaceVariableIds: false, // can break hacked monitors
   removeVariableNames: false, // seems like Scratch undoes it automatically now (it was good for compression but could cause problems if when accidentally deleting a variable and when backpacking)
   idPrefix: Date.now().toString(36)+"S", // added before each generated ID to prevent cross-project ID collisions
@@ -771,6 +771,13 @@ function fixProject(project:unknown, options:Readonly<ProjectFixOptions>) {
     }
   }
   // mark the variables of sensing blocks, so the renamings can affect them
+  const allTargetIndexes:readonly number[]=(()=>{
+    let idxs=[];
+    for(let i=0; i<targets.length; i++) {
+      idxs.push(i);
+    }
+    return idxs;
+  })();
   for (const sprite of targets) {
     if(!isJSONObject(sprite.blocks)) continue;
     for (const block of allBlocks(sprite.blocks)) {
@@ -778,19 +785,24 @@ function fixProject(project:unknown, options:Readonly<ProjectFixOptions>) {
       if (!isJSONObject(block.fields) || !isJSONObject(block.inputs)) continue;
       if (!Array.isArray(block.fields.PROPERTY) || !Array.isArray(block.inputs.OBJECT)) continue;
       const inp:unknown[] = block.inputs.OBJECT;
-      let spriteBlock:unknown = inp[2] && sprite.blocks[String(inp[2])];
+      let spriteBlock:unknown = inp[1]!==null ? sprite.blocks[String(inp[1])] : sprite.blocks[String(inp[2])];
+      let spriteIdxes:readonly number[];
       if (!isJSONObject(spriteBlock) || spriteBlock.opcode !== "sensing_of_object_menu") {
-        spriteBlock = inp[1] && sprite.blocks[String(inp[1])];
+        spriteIdxes=allTargetIndexes;
       }
-      if (!isJSONObject(spriteBlock) || spriteBlock.opcode !== "sensing_of_object_menu") continue;
-      if (!isJSONObject(spriteBlock.fields)) continue;
-      if (!Array.isArray(spriteBlock.fields.OBJECT)) continue;
-      const spriteName = spriteBlock.fields.OBJECT[0];
+      else {
+        if (!isJSONObject(spriteBlock.fields)) continue;
+        if (!Array.isArray(spriteBlock.fields.OBJECT)) continue;
+        const spriteName = spriteBlock.fields.OBJECT[0];
+        const spriteIdx = spriteName == "_stage_" ? 0 : spriteNameMap.get(spriteName);
+        if (typeof spriteIdx !== "number") continue;
+        spriteIdxes=[spriteIdx];
+      }
       const varName = block.fields.PROPERTY[0];
-      const spriteIdx = spriteName == "_stage_" ? 0 : spriteNameMap.get(spriteName);
-      if (typeof spriteIdx !== "number") continue;
-      const v = varLists[spriteIdx].findLocalByName({ name: varName, list: "variables" });
-      markVarUse(v, block.fields.PROPERTY);
+      for(const spriteIdx of spriteIdxes) {
+        const v = varLists[spriteIdx].findLocalByName({ name: varName, list: "variables" });
+        markVarUse(v, block.fields.PROPERTY);
+      }
     }
   }
   // monitors
