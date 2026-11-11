@@ -1048,6 +1048,18 @@ class BlockSpagetti {
     }
   }
 
+  toBlockInfo(ref:Pointer<BlockId|Block>):BlockInfo;
+  toBlockInfo(ref:Pointer<any>):BlockInfo|undefined;
+  toBlockInfo(ref:Pointer<any>):BlockInfo|undefined {
+    const idOrBlock = ref.read();
+    if(isID(idOrBlock)) {
+      return {block: this.json[idOrBlock], id: idOrBlock, ptr: new DataPos<string,Block>(this.json, idOrBlock)};
+    }
+    else if(isObjectOrArray(idOrBlock)) {
+      return {block: idOrBlock, id: null, ptr: ref};
+    }
+  }
+
   /**
    * @param block the block whose descendants will be added
    * @param outputSet a set that (before and after calling this function) must have the property that if it contains a block then it also contains its descendants
@@ -1196,7 +1208,7 @@ class BlockSpagetti {
     while(currentList = stack.pop()) {
       for(const fwd of currentList) {
         if(fwd.block && !this.hasReferencers(fwd.block) && !isMarkedTopLevel(fwd.block)) {
-          const ptr:Pointer<Block> = isID(fwd.refJson) ? new DataPos<string,Block>(this.json, fwd.refJson) : (fwd.refPos as Pointer<Block>);
+          const ptr:Pointer<Block> = this.toBlockInfo(fwd.refPos).ptr;
           this.deleteBlock(ptr, false);
           stack.push(this.getFwdRefs(fwd.block));
         }
