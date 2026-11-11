@@ -1369,18 +1369,18 @@ function doBlockFixes(spagetti: BlockSpagetti, sprite:Sprite, forbiddenIDs:Itera
         firstPrototype.set(proccode, block.mutation);
       }
       if(block.opcode === PROCEDURES_DEFINITION) {
-        const custom_block = getInputBlock(block,"custom_block");
-        if(!Array.isArray(custom_block) && custom_block?.mutation?.proccode) {
-          const proccode = custom_block.mutation.proccode;
+        const prototype = getInputBlock(block,"custom_block");
+        if(!Array.isArray(prototype) && prototype?.mutation?.proccode) {
+          const proccode = prototype.mutation.proccode;
           if(firstDefinition.has(proccode)) {
             if(options.deleteDuplicateDefinitions) {
               log(`${sprite.name}: deleting duplicate definition for ${proccode}`);
-              // do the deletion later, as we might need to also find its procedures_prototype part
+              // do the deletion later, as we might need to also find the prototype part
               willBeDeleted.add(ptr);
             }
             continue;
           }
-          firstDefinition.set(proccode, custom_block.mutation);
+          firstDefinition.set(proccode, prototype.mutation);
         }
       }
     }
