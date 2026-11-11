@@ -26,7 +26,7 @@ var options:ProjectFixOptions = {
   deleteInvisibleBlocks: false, // can break hacked blocks
   deleteGhostBlocks: true, // deletes those invisible blocks that I think can't run
   /** 0=don't, 1=floating reporters, 2=anything not connected to hat blocks. It won't delete the blocks if there are comments attached to them */
-  deleteDisconnectedBlocks: 1,
+  deleteDisconnectedBlocks: 0,
   unTopLevelifyReferencedBlocks: true, // recommended when also using splitDoublyReferencedBlocks
   splitDoublyReferencedBlocks: true, // can freeze if the project has excessive double referencing, but prevents some bugs in the editor
   repairParentReferences: true, // fixes some glitches related to glowing blocks, including some that can freeze the project's display
@@ -34,8 +34,8 @@ var options:ProjectFixOptions = {
   replaceBlockIds: false,
   copyCustomInputIdsFromDefinition: true,
   deleteDuplicateDefinitions: true,
-  replaceCustomInputIds: true,
-  removeRedundantMutations: true,
+  replaceCustomInputIds: false,
+  removeRedundantMutations: false,
   //deleteExcessCustomBlockInputDefaults: true, // can break certain hacked blocks
   deleteInvalidCustomBlockInputs: true, // fixes the bug that makes custom block inputs look like they're empty, and some bugs with editing custom blocks. Can change project behavior if not paired with copyCustomInputIdsFromDefinition
   cutInvalidReferences: true, // can prevent certain freezes. Scratch is also doing a version of this
