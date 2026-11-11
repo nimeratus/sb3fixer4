@@ -16,8 +16,8 @@ type ThingS = Thing&{[key:symbol]:unknown};
 type CollisionOptions = {deleteCollidingUnusedVariables: boolean, deleteAllUnusedVariables: boolean, mergeCollidingVariables: boolean, renameCollidingVariables: boolean};
 type VariableOptions = CollisionOptions & {stringifyVariables:boolean, replaceVariableIds: boolean, removeVariableNames: boolean};
 type DeletedBlockOptions = { deleteGhostBlocks: boolean; deleteInvisibleBlocks: boolean; /** 0=don't, 1=floating reporters, 2=anything not connected to hat blocks */ deleteDisconnectedBlocks: 0 | 1 | 2; deleteSuspiciousOpcodes: boolean; deleteUnknownOpcodes: boolean; };
-type BlockFixOptions = { unTopLevelifyReferencedBlocks: boolean; fillSemiOptionalProperties: boolean; copyCustomInputIdsFromDefinition: boolean; cutInvalidReferences: boolean; splitDoublyReferencedBlocks: boolean; repairParentReferences: boolean; replaceBlockIds: boolean; } & CustomBlockOptions & DeletedBlockOptions;
-type CustomBlockOptions = { deleteInvalidCustomBlockInputs: boolean; replaceCustomInputIds: boolean; removeRedundantMutations: boolean; deleteDuplicateDefinitions: boolean };
+type BlockFixOptions = { unTopLevelifyReferencedBlocks: boolean; fixConstantMutationParts:boolean; fillSemiOptionalProperties: boolean; copyCustomInputIdsFromDefinition: boolean; cutInvalidReferences: boolean; splitDoublyReferencedBlocks: boolean; repairParentReferences: boolean; replaceBlockIds: boolean; } & CustomBlockOptions & DeletedBlockOptions;
+type CustomBlockOptions = { deleteInvalidCustomBlockInputs: boolean; replaceCustomInputIds: boolean; removeRedundantMutations: boolean; maintainRedundantMutations:boolean; deleteDuplicateDefinitions: boolean };
 type ProjectFixOptions = {idPrefix: string, deleteLocalBroadcasts: boolean, deleteUnusedMonitors: boolean, skipVariableFixes: boolean} & (VariableOptions|{skipVariableFixes:true}) & BlockFixOptions;
 
 var options:ProjectFixOptions = {
@@ -36,6 +36,8 @@ var options:ProjectFixOptions = {
   deleteDuplicateDefinitions: true,
   replaceCustomInputIds: false,
   removeRedundantMutations: false,
+  maintainRedundantMutations:true, // works only if copyCustomInputIdsFromDefinition is enabled. Extends its behavior to copying/creating redundant mutations.
+  fixConstantMutationParts: true, // makes sure each mutation has tagName:"mutation" and children:[]
   //deleteExcessCustomBlockInputDefaults: true, // can break certain hacked blocks
   deleteInvalidCustomBlockInputs: true, // fixes the bug that makes custom block inputs look like they're empty, and some bugs with editing custom blocks. Can change project behavior if not paired with copyCustomInputIdsFromDefinition
   cutInvalidReferences: true, // can prevent certain freezes. Scratch is also doing a version of this
@@ -1414,6 +1416,12 @@ function doBlockFixes(spagetti: BlockSpagetti, sprite:Sprite, forbiddenIDs:Itera
               changed = true;
             }
           }
+          else if(options.maintainRedundantMutations) {
+            if(def && block.mutation.warp !== def.warp) {
+              block.mutation.warp = def.warp;
+              changed = true;
+            }
+          }
           if(block.mutation.argumentids !== proto.argumentids) {
             block.mutation.argumentids = proto.argumentids;
             changed=true;
@@ -1490,6 +1498,22 @@ function doBlockFixes(spagetti: BlockSpagetti, sprite:Sprite, forbiddenIDs:Itera
         }
       }
     }
+  }
+
+  if(options.fixConstantMutationParts) {
+    let count=0;
+    for(const {block} of spagetti.blocks()) {
+      if(!isJSONObject(block) || !isJSONObject(block.mutation)) continue;
+      if(block.mutation.tagName !== "mutation") {
+        count++;
+        block.mutation.tagName="mutation";
+      }
+      if(!Array.isArray(block.mutation.children)||block.mutation.children.length!==0) {
+        count++;
+        block.mutation.children=[];
+      }
+    }
+    if(count>0) log(`${sprite.name}: fixed ${count} useless but required mutation parts`);
   }
 
   if(options.removeRedundantMutations) {
