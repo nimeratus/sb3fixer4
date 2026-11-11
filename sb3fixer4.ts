@@ -16,7 +16,7 @@ type CollisionOptions = {deleteCollidingUnusedVariables: boolean, deleteAllUnuse
 type VariableOptions = CollisionOptions & {stringifyVariables:boolean, replaceVariableIds: boolean, removeVariableNames: boolean};
 type DeletedBlockOptions = { deleteGhostBlocks: boolean; deleteInvisibleBlocks: boolean; /** 0=don't, 1=floating reporters, 2=anything not connected to hat blocks */ deleteDisconnectedBlocks: 0 | 1 | 2; deleteSuspiciousOpcodes: boolean; deleteUnknownOpcodes: boolean; };
 type BlockFixOptions = { unTopLevelifyReferencedBlocks: boolean; fillSemiOptionalProperties: boolean; copyCustomInputIdsFromDefinition: boolean; cutInvalidReferences: boolean; splitDoublyReferencedBlocks: boolean; repairParentReferences: boolean; replaceBlockIds: boolean; } & CustomBlockOptions & DeletedBlockOptions;
-type CustomBlockOptions = { deleteInvalidCustomBlockInputs: boolean; replaceCustomInputIds: boolean; removeRedundantMutations: boolean; deleteDuplicateDefinitions: boolean };
+type CustomBlockOptions = { deleteInvalidCustomBlockInputs: boolean; replaceCustomInputIds: boolean; removeRedundantMutations: boolean; deleteDuplicateDefinitions: boolean; renameDuplicateDefinitions: boolean; };
 type ProjectFixOptions = {idPrefix: string, deleteLocalBroadcasts: boolean, deleteUnusedMonitors: boolean, skipVariableFixes: boolean} & (VariableOptions|{skipVariableFixes:true}) & BlockFixOptions;
 
 var options:ProjectFixOptions = {
@@ -32,7 +32,8 @@ var options:ProjectFixOptions = {
   fillSemiOptionalProperties: true, // I think Scratch already does this
   replaceBlockIds: false,
   copyCustomInputIdsFromDefinition: true,
-  deleteDuplicateDefinitions: true,
+  deleteDuplicateDefinitions: false,
+  renameDuplicateDefinitions: true, // relies on copyCustomInputIdsFromDefinition to copy the possibly differing half of the mutation that is read from the duplicate mutation
   replaceCustomInputIds: true,
   removeRedundantMutations: true,
   //deleteExcessCustomBlockInputDefaults: true, // can break certain hacked blocks
@@ -1358,11 +1359,14 @@ function doBlockFixes(spagetti: BlockSpagetti, sprite:Sprite, forbiddenIDs:Itera
   }
 
   if(options.copyCustomInputIdsFromDefinition || options.deleteDuplicateDefinitions) {
-    const willBeDeleted = new Set<Pointer<Block>>;
+    const willBeDeleted:Pointer<Block>[] = [];
+    const willBeRenamed:{proccode:string}[] = [];
+    const allNames = new Set<string>();
     const firstPrototype = new Map<string, Mutation>();
     const firstDefinition = new Map<string, Mutation>();
     for(const {block, ptr, id} of spagetti.blocks()) {
       if(!isJSONObject(block)) continue;
+      if(block.mutation?.proccode) allNames.add(block.mutation?.proccode);
       if(block.opcode === PROCEDURES_PROTOTYPE && block.mutation?.proccode) {
         const proccode = block.mutation.proccode;
         if(firstPrototype.has(proccode)) continue;
@@ -1376,7 +1380,10 @@ function doBlockFixes(spagetti: BlockSpagetti, sprite:Sprite, forbiddenIDs:Itera
             if(options.deleteDuplicateDefinitions) {
               log(`${sprite.name}: deleting duplicate definition for ${proccode}`);
               // do the deletion later, as we might need to also find the prototype part
-              willBeDeleted.add(ptr);
+              willBeDeleted.push(ptr);
+            }
+            else if(options.renameDuplicateDefinitions) {
+              willBeRenamed.push(prototype.mutation);
             }
             continue;
           }
@@ -1386,6 +1393,15 @@ function doBlockFixes(spagetti: BlockSpagetti, sprite:Sprite, forbiddenIDs:Itera
     }
     for(const ptr of willBeDeleted) {
       spagetti.deleteBlock(ptr, true);
+    }
+    for(const mutation of willBeRenamed) {
+      const old = mutation.proccode;
+      let proccode = old;
+      for(let i=2; allNames.has(proccode); i++) {
+        proccode = `(${i}) ${old}`;
+      }
+      allNames.add(proccode);
+      mutation.proccode = proccode;
     }
     if(options.copyCustomInputIdsFromDefinition) {
       let count = 0;
