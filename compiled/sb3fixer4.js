@@ -301,6 +301,7 @@ class Variable {
     updateField(field, spriteName, options) {
         if (this.merged)
             return this.merged.updateField(field, spriteName, options);
+        // shortest JSON value is an 1-digit number
         const newName = options.removeVariableNames ? 0 : this.name;
         if (field[0] !== newName || field[1] !== this.id) {
             log(`${spriteName}: changing a field from ${field[0]} ${field[1]} to ${newName} ${this.id}`, CHANGE_VARIABLE_BLOCKS);
@@ -311,7 +312,8 @@ class Variable {
     updateBlock(block, spriteName, options) {
         if (this.merged)
             return this.merged.updateBlock(block, spriteName, options);
-        const newName = options.removeVariableNames ? 0 : this.name;
+        // blocks don't validate if the var name is not a string, shortest string is ""
+        const newName = options.removeVariableNames ? "" : this.name;
         if (block[1] !== newName || block[2] !== this.id) {
             log(`${spriteName}: changing a block from ${block[1]} ${block[2]} to ${newName} ${this.id}`, CHANGE_VARIABLE_BLOCKS);
         }
