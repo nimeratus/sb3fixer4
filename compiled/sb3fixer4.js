@@ -1468,6 +1468,7 @@ function doBlockFixes(spagetti, sprite, forbiddenIDs, PREFIX, options) {
     // should run after copyCustomInputIdsFromDefinition
     if (options.replaceCustomInputIds) {
         const forbiddenIDs = new Set(); // empty set
+        let count = 0, shortenedCount = 0;
         for (const { block } of spagetti.blocks()) {
             if (!isJSONObject(block))
                 continue;
@@ -1479,6 +1480,10 @@ function doBlockFixes(spagetti, sprite, forbiddenIDs, PREFIX, options) {
                     for (const x of JSON.parse(block.mutation.argumentids)) {
                         const y = idGenerator.next().value;
                         argumentids.set(x, y);
+                        if (x !== y)
+                            count += 1;
+                        if (x.length > y.length)
+                            shortenedCount += 1;
                         newIdList.push(y);
                     }
                 }
@@ -1488,7 +1493,8 @@ function doBlockFixes(spagetti, sprite, forbiddenIDs, PREFIX, options) {
                 block.mutation.argumentids = JSON.stringify(newIdList);
                 if (isJSONObject(block.inputs)) {
                     const newInputs = Object.create(null);
-                    // order matters: this way if an unregistered ID happens to have the same inputID as 
+                    // By splitting this into two phases, we can prevent overwriting
+                    // inputs before reading them if some new IDs are also among the old IDs.
                     for (const [iname, iarr] of Object.entries(block.inputs)) {
                         if (!argumentids.has(iname)) {
                             newInputs[iname] = iarr;
@@ -1504,6 +1510,9 @@ function doBlockFixes(spagetti, sprite, forbiddenIDs, PREFIX, options) {
                     spagetti.readdInFwdConnections(block, mightNeedDeleting);
                 }
             }
+        }
+        if (count > 0) {
+            log(`${sprite.name}: replaced ${count} custom block input IDs (shortened ${shortenedCount})`);
         }
     }
     if (options.fixConstantMutationParts) {
