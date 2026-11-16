@@ -1352,7 +1352,8 @@ function doBlockFixes(spagetti: BlockSpagetti, sprite:Sprite, forbiddenIDs:Itera
         block.next=null;
         count+=1;
       }
-      if(!isID(block.parent) && block.parent!==null) {
+      // if parent references will be repaired separetely, don't add them here as that makes the logs confusing
+      if(!isID(block.parent) && block.parent!==null && !options.repairParentReferences) {
         block.parent=null;
         count+=1;
       }
