@@ -1568,6 +1568,10 @@ function doBlockFixes(spagetti: BlockSpagetti, sprite:Sprite, forbiddenIDs:Itera
   }
 
   if(options.removeRedundantMutations) {
+    if(options.maintainRedundantMutations) {
+      const msg = `When removeRedundantMutations and maintainRedundantMutations are both enabled, removeRedundantMutations undoes the changes made by maintainRedundantMutations. This can lead to confusing logs.`;
+      warn(`${sprite.name}: ${msg}`, msg);
+    }
     let count=0;
     for(const {block} of spagetti.blocks()) {
       if(!isJSONObject(block)) continue;
