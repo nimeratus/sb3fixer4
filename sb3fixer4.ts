@@ -1413,7 +1413,7 @@ function doBlockFixes(spagetti: BlockSpagetti, sprite:Sprite, forbiddenIDs:Itera
           const proccode = prototype.mutation.proccode;
           if(firstDefinition.has(proccode)) {
             if(options.deleteDuplicateDefinitions) {
-              log(`${sprite.name}: deleting duplicate definition for ${proccode}`);
+              log(`${sprite.name}: deleting duplicate definition for ${proccode}`, "deleting duplicate definitions");
               // do the deletion later, as we might need to also find the prototype part
               willBeDeleted.push(ptr);
             }
@@ -1436,6 +1436,7 @@ function doBlockFixes(spagetti: BlockSpagetti, sprite:Sprite, forbiddenIDs:Itera
         proccode = `(${i}) ${old}`;
       }
       allNames.add(proccode);
+      log(`${sprite.name}: renaming duplicate definition for ${old} to ${proccode}`, "renaming duplicate definitions");
       mutation.proccode = proccode;
     }
     if(options.copyCustomInputIdsFromDefinition) {
