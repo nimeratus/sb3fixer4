@@ -13,7 +13,8 @@ var options = {
     fillSemiOptionalProperties: true, // I think Scratch already does this
     replaceBlockIds: false,
     copyCustomInputIdsFromDefinition: true,
-    deleteDuplicateDefinitions: true,
+    deleteDuplicateDefinitions: false,
+    renameDuplicateDefinitions: true, // relies on copyCustomInputIdsFromDefinition to copy the possibly differing half of the mutation that is read from the duplicate mutation
     replaceCustomInputIds: false,
     removeRedundantMutations: false,
     maintainRedundantMutations: true, // works only if copyCustomInputIdsFromDefinition is enabled. Extends its behavior to copying/creating redundant mutations.
@@ -1039,12 +1040,21 @@ class BlockSpagetti {
         }
     }
     toFwdRef(pos) {
-        const id = pos.read();
-        if (isID(id)) {
-            return { block: this.json[id], id, pos: pos };
+        const idOrBlock = pos.read();
+        if (isID(idOrBlock)) {
+            return { block: this.json[idOrBlock], refJson: idOrBlock, refPos: pos };
         }
-        else if (isObjectOrArray(id)) {
-            return { block: id, id, pos: pos };
+        else if (isObjectOrArray(idOrBlock)) {
+            return { block: idOrBlock, refJson: idOrBlock, refPos: pos };
+        }
+    }
+    toBlockInfo(ref) {
+        const idOrBlock = ref.read();
+        if (isID(idOrBlock)) {
+            return { block: this.json[idOrBlock], id: idOrBlock, ptr: new DataPos(this.json, idOrBlock) };
+        }
+        else if (isObjectOrArray(idOrBlock)) {
+            return { block: idOrBlock, id: null, ptr: ref };
         }
     }
     /**
@@ -1108,7 +1118,7 @@ class BlockSpagetti {
     readdInFwdConnections(block, checkForDeletion) {
         for (const fwd of this.getFwdRefs(block)) {
             if (fwd.block) {
-                this.addRef(block, fwd.block, fwd.pos);
+                this.addRef(block, fwd.block, fwd.refPos);
             }
         }
         this.deleteUnreferenced(checkForDeletion);
@@ -1154,7 +1164,7 @@ class BlockSpagetti {
             referencers.delete(referencer);
             for (const pos of positions) {
                 if (next) {
-                    pos.write(next.id);
+                    pos.write(next.refJson);
                     this.addRef(referencer, next.block, pos);
                 }
                 else {
@@ -1180,7 +1190,7 @@ class BlockSpagetti {
         while (currentList = stack.pop()) {
             for (const fwd of currentList) {
                 if (fwd.block && !this.hasReferencers(fwd.block) && !isMarkedTopLevel(fwd.block)) {
-                    const ptr = isID(fwd.id) ? new DataPos(this.json, fwd.id) : fwd.pos;
+                    const ptr = this.toBlockInfo(fwd.refPos).ptr;
                     this.deleteBlock(ptr, false);
                     stack.push(this.getFwdRefs(fwd.block));
                 }
@@ -1309,8 +1319,8 @@ function unTopLevelifyReferencedBlocks(spagetti) {
     return count;
 }
 function doBlockFixes(spagetti, sprite, forbiddenIDs, PREFIX, options) {
-    var _a, _b;
-    var _c;
+    var _a, _b, _c, _d;
+    var _e;
     if (options.fillSemiOptionalProperties) {
         let count = 0;
         for (const { block } of spagetti.blocks()) {
@@ -1365,36 +1375,52 @@ function doBlockFixes(spagetti, sprite, forbiddenIDs, PREFIX, options) {
         return spagetti.json[inputId];
     }
     if (options.copyCustomInputIdsFromDefinition || options.deleteDuplicateDefinitions) {
-        const willBeDeleted = new Set;
+        const willBeDeleted = [];
+        const willBeRenamed = [];
+        const allNames = new Set();
         const firstPrototype = new Map();
         const firstDefinition = new Map();
         for (const { block, ptr, id } of spagetti.blocks()) {
             if (!isJSONObject(block))
                 continue;
-            if (block.opcode === PROCEDURES_PROTOTYPE && ((_a = block.mutation) === null || _a === void 0 ? void 0 : _a.proccode)) {
+            if ((_a = block.mutation) === null || _a === void 0 ? void 0 : _a.proccode)
+                allNames.add((_b = block.mutation) === null || _b === void 0 ? void 0 : _b.proccode);
+            if (block.opcode === PROCEDURES_PROTOTYPE && ((_c = block.mutation) === null || _c === void 0 ? void 0 : _c.proccode)) {
                 const proccode = block.mutation.proccode;
                 if (firstPrototype.has(proccode))
                     continue;
                 firstPrototype.set(proccode, block.mutation);
             }
             if (block.opcode === PROCEDURES_DEFINITION) {
-                const custom_block = getInputBlock(block, "custom_block");
-                if (!Array.isArray(custom_block) && ((_b = custom_block === null || custom_block === void 0 ? void 0 : custom_block.mutation) === null || _b === void 0 ? void 0 : _b.proccode)) {
-                    const proccode = custom_block.mutation.proccode;
+                const prototype = getInputBlock(block, "custom_block");
+                if (!Array.isArray(prototype) && ((_d = prototype === null || prototype === void 0 ? void 0 : prototype.mutation) === null || _d === void 0 ? void 0 : _d.proccode)) {
+                    const proccode = prototype.mutation.proccode;
                     if (firstDefinition.has(proccode)) {
                         if (options.deleteDuplicateDefinitions) {
                             log(`${sprite.name}: deleting duplicate definition for ${proccode}`);
-                            // do the deletion later, as we might need to also find its procedures_prototype part
-                            willBeDeleted.add(ptr);
+                            // do the deletion later, as we might need to also find the prototype part
+                            willBeDeleted.push(ptr);
+                        }
+                        else if (options.renameDuplicateDefinitions) {
+                            willBeRenamed.push(prototype.mutation);
                         }
                         continue;
                     }
-                    firstDefinition.set(proccode, custom_block.mutation);
+                    firstDefinition.set(proccode, prototype.mutation);
                 }
             }
         }
         for (const ptr of willBeDeleted) {
             spagetti.deleteBlock(ptr, true);
+        }
+        for (const mutation of willBeRenamed) {
+            const old = mutation.proccode;
+            let proccode = old;
+            for (let i = 2; allNames.has(proccode); i++) {
+                proccode = `(${i}) ${old}`;
+            }
+            allNames.add(proccode);
+            mutation.proccode = proccode;
         }
         if (options.copyCustomInputIdsFromDefinition) {
             let count = 0;
@@ -1681,7 +1707,7 @@ function doBlockFixes(spagetti, sprite, forbiddenIDs, PREFIX, options) {
             const parentReferencing = isID(block.parent) && parentIds.has(block.parent);
             const noParent = block.parent === null && parentIds.size === 0;
             if (!parentReferencing && !noParent) {
-                block.parent = (_c = parentIds.values().next().value) !== null && _c !== void 0 ? _c : null;
+                block.parent = (_e = parentIds.values().next().value) !== null && _e !== void 0 ? _e : null;
                 count += 1;
             }
         }
