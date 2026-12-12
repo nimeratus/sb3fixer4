@@ -8,8 +8,8 @@
   <script>
   addEventListener("error", evt => alert([evt.error, evt.lineno, evt.colno]));
   </script>
-  <script src="gzip.js"></script>
-  <script src="opcodeinfo.js"></script>
+  <script src="compiled/gzip.js"></script>
+  <script src="compiled/opcodeinfo.js"></script>
   <style>
     /*.warnings>* {
       padding-left: 1.6em;
@@ -57,7 +57,7 @@
     <output class="warnings" id="warnings"></output>
     <output id="ouser"></output>
   </div>
-  <script src="sb3fixer4.js?v=20261111"></script>
+  <script src="compiled/sb3fixer4.js"></script>
   <script>if(typeof disableInputs ==="undefined") alert("Failed to load necessary scripts");</script>
 </body>
 
